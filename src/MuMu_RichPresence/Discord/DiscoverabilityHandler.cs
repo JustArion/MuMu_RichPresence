@@ -8,168 +8,165 @@ namespace Dawn.MuMu.RichPresence.Discord;
 
 public class DiscoverabilityHandler
 {
-    private static readonly JsonSerializerOptions _options = new() { PropertyNamingPolicy =  JsonNamingPolicy.CamelCase };
-
     private const int MAX_RETRIES = 3;
-    private static readonly AsyncRetryPolicy<DiscoverableRichPresence[]?> _retryPolicy = Policy<DiscoverableRichPresence[]?>
-        .Handle<Exception>()
-        .WaitAndRetryAsync(MAX_RETRIES,
-            _ => TimeSpan.FromSeconds(1));
+    private const string REMOTE_URL = "https://discord.com/api/v9/games/detectable";
 
-    private readonly SemaphoreSlim _sync = new(1, 1);
-    private bool _aquiredInitialLock;
+    private static readonly JsonSerializerOptions _options = new() { PropertyNamingPolicy =  JsonNamingPolicy.CamelCase };
+    private static readonly HttpClient _client = new() { Timeout = TimeSpan.FromSeconds(10) };
 
-    internal DiscoverableRichPresence[]? _discoverablePresences = [];
+    private static readonly AsyncRetryPolicy<DiscoverableRichPresence[]?> _retryPolicy =
+        Policy<DiscoverableRichPresence[]?>
+            .Handle<HttpRequestException>()
+            .Or<TaskCanceledException>()
+            .WaitAndRetryAsync(MAX_RETRIES, attempt => TimeSpan.FromSeconds(Math.Pow(2, attempt - 1)));
+
     private readonly FileInfo _detectableInfo;
-    private readonly FileInfo _tempDetectableInfo;
+    private readonly string _tempFilePath; // We're using a string instead of a file info here since file info properties need refreshing, and a temp file is volatile
+    private readonly Task _initializationTask;
+
+    internal volatile DiscoverableRichPresence[] _discoverablePresences = [];
+
     public DiscoverabilityHandler(DirectoryInfo? cacheDirectory = null)
     {
-        cacheDirectory ??= new(Environment.CurrentDirectory);
+        cacheDirectory ??= new(AppContext.BaseDirectory);
+        cacheDirectory.Create();
+
         _detectableInfo = new(Path.Combine(cacheDirectory.FullName, "detectable.json"));
-        _tempDetectableInfo = new(Path.Combine(cacheDirectory.FullName, "detectable.temp.json"));
-        Task.Run(PopulateDiscoverablePresences);
+        _tempFilePath = Path.Combine(cacheDirectory.FullName, "detectable.temp.json");
+
+        _initializationTask = Initialize();
     }
 
-    private async Task PopulateDiscoverablePresences()
+    private async Task Initialize()
     {
-        await _sync.WaitAsync();
-        _aquiredInitialLock = true;
+        await LoadCache();
 
+        if (_discoverablePresences.Length == 0)
+            await RefreshFromRemote(); // On first run we have nothing to show until remote answers
+        else
+            _ = RefreshFromRemote(); // On subsequent runs we have a cache so we refresh in background
+    }
+
+    private async Task LoadCache()
+    {
         try
         {
-            try
+            if (!File.Exists(_detectableInfo.FullName))
+                return;
+
+            var cached = JsonSerializer.Deserialize<DiscoverableRichPresence[]>(
+                await File.ReadAllTextAsync(_detectableInfo.FullName), _options);
+
+            if (cached is { Length: > 0 })
             {
-                if (_detectableInfo.Exists)
-                {
-                    Log.Debug("Found detectable.json");
-
-                    _discoverablePresences =
-                        JsonSerializer.Deserialize<DiscoverableRichPresence[]>(
-                            await File.ReadAllTextAsync(_detectableInfo.FullName), _options);
-
-                    var count = _discoverablePresences?.Length ?? 0;
-                    Log.Debug("Read from disk, found {OfficialPresenceCount} Official Presences", count);
-
-                    _ = Task.Run(GetDiscoverablePresencesFromRemote).ContinueWith(async task =>
-                    {
-                        if (!task.IsCompletedSuccessfully || _discoverablePresences == null || task.Result == null)
-                            return;
-
-                        await _sync.WaitAsync();
-                        try
-                        {
-                            var remotePresences = task.Result;
-                            var localLength = _discoverablePresences.Length;
-                            var remoteLength = remotePresences.Length;
-
-                            // We're merging local and remote (While filtering out duplicates)
-                            // This allows us to possibly hold a larger collection of presences than remote
-                            // This is good for if remote reduces the presence count from their api (for some reason), which has happened before
-                            // And is the reason for all these checks
-                            var presences = _discoverablePresences.Concat(remotePresences)
-                                .DistinctBy(x => x.Id)
-                                .ToArray();
-
-                            if (presences.Length == localLength)
-                                return;
-                            _discoverablePresences = presences;
-
-                            Log.Debug("Difference detected in Official Presence Count. ({LocalLength}/{RemoteLength}) Merging Local and Remote!", localLength, remoteLength);
-
-                            await SavePresencesToDisk();
-                        }
-                        finally
-                        {
-                            _sync.Release();
-                        }
-                    });
-
-                    return;
-                }
+                _discoverablePresences = cached;
+                Log.Debug("Read {Count} Official Presences from disk", cached.Length);
             }
-            catch (JsonException) { }
-
-            _discoverablePresences = await GetDiscoverablePresencesFromRemote();
-            _ = Task.Run(SavePresencesToDisk);
         }
-        finally
+        catch (Exception e)
         {
-            _sync.Release();
+            Log.Warning(e, "Ignoring unreadable detectable.json");
+        }
+    }
+
+    private async Task RefreshFromRemote()
+    {
+        try
+        {
+            var remote = await GetDiscoverablePresencesFromRemote();
+            if (remote is null)
+                return; // keep whatever we already have; try again next launch
+
+            var local = _discoverablePresences;
+
+            // Keeping local entries protects against remote shrinking its list.
+            var merged = local
+                .Concat(remote)
+                .DistinctBy(x => x.Id)
+                .ToArray();
+            if (merged.Length == local.Length)
+
+                return;
+
+            _discoverablePresences = merged;
+            Log.Debug("Merged {Added} new Official Presences ({Total} total)", merged.Length - local.Length,
+                merged.Length);
+
+            await SavePresencesToDisk(merged);
+        }
+        catch (Exception e)
+        {
+            Log.Error(e, "Failed to refresh Official Presences");
         }
     }
 
     // This is a bit more safer than directly writing to detectable.json
     // Since the app can exit / crash / the PC powers off during a JSON write, causing corruption
-    private async Task SavePresencesToDisk()
+    private async Task SavePresencesToDisk(DiscoverableRichPresence[] presences)
     {
         try
         {
-            await File.WriteAllTextAsync(_tempDetectableInfo.FullName, JsonSerializer.Serialize(_discoverablePresences, _options));
-
-            File.Move(_tempDetectableInfo.FullName, _detectableInfo.FullName, true);
+            _detectableInfo.Directory?.Create();
+            await File.WriteAllTextAsync(_tempFilePath, JsonSerializer.Serialize(presences, _options));
+            File.Move(_tempFilePath, _detectableInfo.FullName, overwrite: true);
+            Log.Verbose("Saved Official Presences -> detectable.json");
+        }
+        catch (Exception e)
+        {
+            Log.Warning(e, "Failed to save detectable.json");
         }
         finally
         {
-            if (_tempDetectableInfo.Exists)
-                _tempDetectableInfo.Delete();
+            if (File.Exists(_tempFilePath))
+                File.Delete(_tempFilePath);
         }
-
-        Log.Verbose("Saved Official Presences -> detectable.json");
     }
 
     private static async Task<DiscoverableRichPresence[]?> GetDiscoverablePresencesFromRemote()
     {
         try
         {
-            using var client = new HttpClient();
+            var remote = await _retryPolicy.ExecuteAsync(() => _client.GetFromJsonAsync<DiscoverableRichPresence[]?>(REMOTE_URL, _options));
 
-            var retVal = await _retryPolicy.ExecuteAsync(async ()
-                => await client.GetFromJsonAsync<DiscoverableRichPresence[]?>(
-                    "https://discord.com/api/v9/games/detectable", _options));
+            if (remote is null)
+                Log.Warning("Official Rich Presence endpoint returned no data");
 
-            return retVal;
+            return remote;
         }
-        catch (HttpRequestException) { }
-        catch (Exception e) when (e is not HttpRequestException)
+        catch (Exception e)
         {
             Log.Error(e, "Failed to get Official Rich Presence Ids");
+            return null;
         }
-
-        return null;
     }
 
     public async ValueTask<bool> IsOfficialGame(string appName) => !string.IsNullOrWhiteSpace(await TryGetOfficialApplicationId(appName));
 
     public async ValueTask<string?> TryGetOfficialApplicationId(string appName)
     {
-        // There's a possibility that within the time it takes to create a task this method (TryGetOfficialApplicationId) can get called
-        // Resulting in the semaphore getting passed to this method first, instead of PopulateDiscoverablePresences.
-        // This would cause _discoverablePresences to be null for the first invocation
-        if (!_aquiredInitialLock)
-            await Task.Delay(TimeSpan.FromSeconds(1));
-
-        if (!await _sync.WaitAsync(TimeSpan.FromSeconds(2)))
+        try
         {
-            Log.Verbose("Abandoning wait, taking too long to get an Official App Id");
+            await _initializationTask.WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        catch (TimeoutException)
+        {
+            Log.Verbose("Abandoning wait, Official Presences did not load in time");
             return null;
         }
 
-        try
-        {
-            var appId = _discoverablePresences?.FirstOrDefault(x => x.Name == appName)?.Id;
+        var presences = _discoverablePresences;
 
-            // if (appId != null)
-            // {
-            //     Log.Verbose("Found an Official Presence for Application {ApplicationName} ({ApplicationId})", appName, appId);
-            // }
-            // else
-            //     Log.Verbose("Unable to find an AppId for {ApplicationName}", appName);
+        var appId = presences
+            .FirstOrDefault(x => string.Equals(x.Name, appName, StringComparison.OrdinalIgnoreCase))?
+            .Id;
 
-            return appId;
-        }
-        finally
-        {
-            _sync.Release();
-        }
+        // if (appId != null)
+        // {
+        //     Log.Verbose("Found an Official Presence for Application {ApplicationName} ({ApplicationId})", appName, appId);
+        // }
+        // else
+        //     Log.Verbose("Unable to find an AppId for {ApplicationName}", appName);
+
+        return appId;
     }
 }
