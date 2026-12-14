@@ -35,9 +35,9 @@ internal static class Program
 
         Arguments = new(args)
         {
-             #if DEBUG
+             // #if DEBUG
              ExtendedLogging = true
-             #endif
+             // #endif
         };
 
         InitializeApplication();
