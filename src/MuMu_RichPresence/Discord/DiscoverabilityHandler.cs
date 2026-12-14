@@ -1,4 +1,5 @@
-﻿using System.Net.Http.Json;
+﻿using System.Diagnostics;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Dawn.MuMu.RichPresence.Models;
 using Polly;
@@ -51,16 +52,18 @@ public class DiscoverabilityHandler
     {
         try
         {
+            var ts = Stopwatch.GetTimestamp();
             if (!File.Exists(_detectableInfo.FullName))
                 return;
 
-            var cached = JsonSerializer.Deserialize<DiscoverableRichPresence[]>(
-                await File.ReadAllTextAsync(_detectableInfo.FullName), _options);
+            DiscoverableRichPresence[]? cached;
+            await using (var fs = _detectableInfo.OpenRead())
+                cached = await JsonSerializer.DeserializeAsync<DiscoverableRichPresence[]>(fs, _options);
 
             if (cached is { Length: > 0 })
             {
                 _discoverablePresences = cached;
-                Log.Debug("Read {Count} Official Presences from disk", cached.Length);
+                Log.Debug("Read {Count} Official Presences from disk in {Time:F0} ms", cached.Length, Stopwatch.GetElapsedTime(ts).TotalMilliseconds);
             }
         }
         catch (Exception e)
