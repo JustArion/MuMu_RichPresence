@@ -4,7 +4,6 @@ using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using Dawn.MuMu.RichPresence.Extensions;
 using DynamicData.Binding;
-using NuGet.Versioning;
 using Velopack;
 
 namespace Dawn.MuMu.RichPresence;
