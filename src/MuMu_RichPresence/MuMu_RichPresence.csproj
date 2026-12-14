@@ -20,12 +20,10 @@
     <!-- This is so that CI can cache nuget dependencies -->
     <DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <NoWarn>1701;1702;NU1903</NoWarn>
   </PropertyGroup>
 
   <PropertyGroup Label="Versioning">
-    <!-- The version will be specified via a property flag in CI or in FALLOUT to the latest tag -->
-    <!-- <Version>2.0.0</Version>-->
-
     <AssemblyVersion>$(Version)</AssemblyVersion>
   </PropertyGroup>
 
@@ -56,28 +54,28 @@
   <ItemGroup Label="Other Packages">
     <!--  Reading APK Resources  -->
     <PackageReference Include="AlphaOmega.ApkReader" Version="[2.0.10]" />
-    <PackageReference Include="CliWrap" Version="3.10.1" />
+    <PackageReference Include="CliWrap" Version="3.12.0" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="DotNetEnv" Version="[3.1.1]" />
     <PackageReference Include="DynamicData" Version="9.4.31" />
-    <PackageReference Include="Polly" Version="8.6.6" />
+    <PackageReference Include="Polly" Version="8.9.1" />
     <!--  Shortcut (.lnk) File parsing  -->
     <PackageReference Include="securifybv.ShellLink" Version="[0.1.0]" />
-    <PackageReference Include="System.Management" Version="10.0.7" />
-    <PackageReference Include="Vanara.PInvoke.User32" Version="5.0.4" />
+    <PackageReference Include="System.Management" Version="11.0.1" />
+    <PackageReference Include="Vanara.PInvoke.User32" Version="5.0.8" />
 
     <!-- 1.6.1 is a bad release, https://github.com/Lachee/discord-rpc-csharp/pull/282 is already fixed, but not released yet -->
     <!-- Only update when there's a higher version than 1.6.1 -->
     <PackageReference Include="DiscordRichPresence" Version="[1.5.0.51]" />
-    <PackageReference Include="Velopack" Version="0.0.1298" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
 
   <ItemGroup Label="Logs">
     <PackageReference Include="Serilog.Enrichers.Process" Version="3.0.0" />
-    <PackageReference Include="Serilog.Settings.Configuration" Version="10.0.0" />
+    <PackageReference Include="Serilog.Settings.Configuration" Version="11.0.1" />
     <PackageReference Include="Serilog.Sinks.Console.LogThemes" Version="0.4.0" />
-    <PackageReference Include="Serilog.Sinks.Seq" Version="9.0.0" />
-    <PackageReference Include="Serilog" Version="4.3.1" />
+    <PackageReference Include="Serilog.Sinks.Seq" Version="9.2.0" />
+    <PackageReference Include="Serilog" Version="4.4.2" />
   </ItemGroup>
 
   <ItemGroup Label="Tests">
