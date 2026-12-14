@@ -1,5 +1,7 @@
 ﻿using System.Diagnostics;
+using System.Globalization;
 using System.Text.Json;
+using Dawn.MuMu.RichPresence.Extensions;
 using Dawn.MuMu.RichPresence.MuMu.Interop;
 using Dawn.MuMu.RichPresence.Tools;
 
@@ -7,7 +9,7 @@ namespace Dawn.MuMu.RichPresence.MuMu.Devices;
 
 // C:\Program Files\Netease\MuMuPlayer\nx_device\15.0\shell\MuMuNxDevice.exe
 // C:\Program Files\Netease\MuMuPlayer\nx_device\12.0\shell\MuMuNxDevice.exe
-public record NxDevice(Process UnderlyingProcess, DirectoryInfo DeviceRoot, FileInfo File, Version DeviceVersion) : IMuMuDevice
+public record NxDevice(Process UnderlyingProcess, DirectoryInfo DeviceRoot, FileInfo File, string DeviceId) : IMuMuDevice
 {
     public bool KeepAlive { get; init; }
     public bool IsActive() => KeepAlive || !UnderlyingProcess.HasExited;
@@ -18,7 +20,7 @@ public record NxDevice(Process UnderlyingProcess, DirectoryInfo DeviceRoot, File
     // C:\Program Files\Netease\MuMuPlayer\vms\MuMuPlayerGlobal-12.0-1\
     public DirectoryInfo? FindVM() => Pathfinder.GetVMs()
         .FirstOrDefault(x => x.Name
-            .Contains(DeviceVersion.ToString()));
+            .Contains(DeviceId));
 
     // C:\Program Files\Netease\MuMuPlayer\vms\MuMuPlayerGlobal-15.0-0\configs\vm_config.json
     // C:\Program Files\Netease\MuMuPlayer\vms\MuMuPlayerGlobal-12.0-1\configs\vm_config.json
@@ -69,8 +71,17 @@ public record NxDevice(Process UnderlyingProcess, DirectoryInfo DeviceRoot, File
         // C:\Program Files\Netease\MuMuPlayer\nx_device\15.0\shell\MuMuNxDevice.exe
         // C:\Program Files\Netease\MuMuPlayer\nx_device\12.0\shell\MuMuNxDevice.exe
         var file = new FileInfo(proc.MainModule!.FileName);
-
         var deviceRoot = file.Directory;
+
+        var cli = proc.GetCommandLine();
+        var vm = cli?.Split(" ")
+            .SkipWhile(x => x != "--vm")
+            .Skip(1) // --vm
+            .FirstOrDefault();
+
+        if (vm != null)
+            return new(proc, deviceRoot!, file, vm.Replace("MuMuPlayerGlobal-", string.Empty, true, CultureInfo.InvariantCulture));
+
         var deviceVersion = default(Version);
         while (deviceRoot != null)
         {
@@ -81,6 +92,6 @@ public record NxDevice(Process UnderlyingProcess, DirectoryInfo DeviceRoot, File
 
         return deviceVersion == null
             ? throw new DirectoryNotFoundException(nameof(file.FullName))
-            : new(proc, deviceRoot!, file, deviceVersion);
+            : new(proc, deviceRoot!, file, deviceVersion.ToString());
     }
 }
