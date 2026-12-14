@@ -85,7 +85,6 @@ public class DiscoverabilityHandler
                 .DistinctBy(x => x.Id)
                 .ToArray();
             if (merged.Length == local.Length)
-
                 return;
 
             _discoverablePresences = merged;
