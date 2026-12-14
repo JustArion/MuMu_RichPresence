@@ -36,8 +36,8 @@ internal static class ApplicationLogs
         try
         {
             var config = new LoggerConfiguration()
-                #if !DEBUG
-                .Filter.With(LogFilters.DeduplicationFilter(TimeSpan.FromSeconds(10)))
+                #if RELEASE
+                .Filter.With(LogFilters.DeduplicationFilter(TimeSpan.FromMinutes(1)))
                 #endif
                  // .MinimumLevel.Is(Arguments.ExtendedLogging
                  //     ? LogEventLevel.Verbose
@@ -59,7 +59,7 @@ internal static class ApplicationLogs
                     buffered: true,
                     retainedFileCountLimit: 1,
                     rollOnFileSizeLimit: true,
-                    fileSizeLimitBytes: (long)Math.Pow(1024, 2) * 20, flushToDiskInterval // 20mb
+                    fileSizeLimitBytes: (long)Math.Pow(1024, 2) * 2, flushToDiskInterval // 2mb
                     : TimeSpan.FromSeconds(1));
 
 
