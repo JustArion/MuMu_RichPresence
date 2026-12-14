@@ -62,20 +62,21 @@ public class DiscoverabilityHandler
                             var localLength = _discoverablePresences.Length;
                             var remoteLength = remotePresences.Length;
 
-                            if (localLength == remoteLength)
-                                return;
-
-                            Log.Debug("Difference detected in Official Presence Count. ({LocalLength}/{RemoteLength}) Merging Local and Remote!", localLength, remoteLength);
-
                             // We're merging local and remote (While filtering out duplicates)
                             // This allows us to possibly hold a larger collection of presences than remote
                             // This is good for if remote reduces the presence count from their api (for some reason), which has happened before
                             // And is the reason for all these checks
-                            _discoverablePresences = _discoverablePresences.Concat(remotePresences)
+                            var presences = _discoverablePresences.Concat(remotePresences)
                                 .DistinctBy(x => x.Id)
                                 .ToArray();
 
-                            _ = Task.Run(SavePresencesToDisk);
+                            if (presences.Length == localLength)
+                                return;
+                            _discoverablePresences = presences;
+
+                            Log.Debug("Difference detected in Official Presence Count. ({LocalLength}/{RemoteLength}) Merging Local and Remote!", localLength, remoteLength);
+
+                            await SavePresencesToDisk();
                         }
                         finally
                         {
