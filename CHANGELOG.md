@@ -6,7 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Development]
 - 🦺 Fix: Running multiple emulators that run the same Android version would fail past the first one
-
+- ⚡ Max `.log` file size for `MuMu Rich Presence` is now `2 mb` (Previously `20 mb`)
+- Log files won't include warnings and errors that repeat with the same message within `1 minute` (Previously `10 sec`)
+- ⚡ Enabled `ExtendedLogging` by default as a trial run
+  - Excessive logs are mitigated by the above 2 changes to how logging is made (Deduplication & Max File Size)
+  
 ## [2.2.3] / 2026-11-24
 - 🦺 Fix: manual update not being able to be applied since the program folder was in use during `--experimental` mode
 - ⚡ The Setup version of the program will now log to `%LocalAppData%\MuMu-RichPresence\`
