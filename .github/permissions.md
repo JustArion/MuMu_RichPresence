@@ -17,10 +17,10 @@ A simpler non-technical explanation of what our program does can be found [here]
 | `~\cache\detectable.json`                                                   | Cache of all Official Discord Rich Presences                                                   |
 | `~\cache\detectable.temp.json`                                              | Temporary file of the above. Used to reduce the chances of file corruption                     |
 | `~\cache\AndroidManifest.xml`                                               | Used to help `resources.arsc`                                                                  |
-| `~\cache\resources.arsc`                                                    | Used to determine the current app's display name                                               |
+| `~\cache\resources.arsc`                                                    | Used to determine the current app's display name when using `--experimental`|
 | `\HKCU\Software\Microsoft\Windows\CurrentVersion\Run\MuMu RichPresence`     | Run on Startup                                                                                 |
 | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\MuMuPlayer\MuMuPlayer.lnk` | Shortcut to help in finding where MuMu Emulator is installed                                   |
-| `???\..\vms\???\logs\shell.log`                                             | (From the shortcut) Reads and parses some of the log file to know what app is being ran if any |
+| `???\..\vms\???\logs\shell.log`                                             | (From the shortcut) Reads and parses some of the log file to know what app is being ran if any. Updates `LastAccessTime` on the file |
 | `???\..\vms\MuMuPlayerGlobal-*\configs\vm_config.json`                      | (From the shortcut) Used to find the IP and Port for ADB to connect to the MuMu Emulator       |
 | `???\adb.exe`                                                               | (From the shortcut) Used to query running apps and activity info from MuMu Emulator            |
 
@@ -36,7 +36,8 @@ A simpler non-technical explanation of what our program does can be found [here]
 | `https://play.google.com/store/apps/details?id={PackageName}`                                            | Used to get the icon for the game you're currently playing  on MuMu | HTML   |
 | `https://article.biliimg.com/bfs/game/{IconURL}`                                                         | This is a CDN for the BiliGame store page                           | Image  |
 | `https://line3-h5-mobile-api.biligame.com/game/center/h5/search/game_name?keyword={GameName}&sdk_type=2` | Used to search for an associated app for the display name           | JSON   |
-| `http://localhost:9999`                                                                                  | Local Telemetry (Does not leave your device)                        | JSON   |
+| `{Arguments.CustomSeqUrl}` or `http://localhost:9999`| Application Telemetry (Does not leave your device unless you change it via [Custom Launch Args](readme.md#custom-launch-args))                       | JSON|
+| `{LocalIP}:{LocalPort}`| [ADB](https://developer.android.com/tools/adb) connects to the MuMu Emulator and can execute [these](../src/MuMu_RichPresence/MuMu/Interop/IMuMuInterop.cs) commands, IP & Port are read from MuMu's `vm_config.json`  | ADB|
 
 
 
