@@ -7,9 +7,13 @@ namespace Dawn.MuMu.RichPresence.Models;
 
 public sealed class HistoricalEntry<TEntry> : INotifyPropertyChanged where TEntry : notnull
 {
-    public HistoricalEntry() => this.WhenPropertyChanged(x => x.Value).Subscribe(x => History.Add(x.Value!));
-    public required TEntry Value { get; set => SetField(ref field, value); }
+    #if DEBUG
+    public HistoricalEntry() => this.WhenPropertyChanged(x => x.Value)
+        .Subscribe(x => History.Add(x.Value!));
+    // ReSharper disable once CollectionNeverQueried.Global
     public ObservableCollection<TEntry> History { get; } = [];
+    #endif
+    public required TEntry Value { get; set => SetField(ref field, value); }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
